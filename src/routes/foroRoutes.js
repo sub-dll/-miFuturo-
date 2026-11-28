@@ -13,5 +13,7 @@ router.get('/foros/:id_universidad/:id_carrera', foroController.renderForoTemas)
 
 // Crear un nuevo hilo (Requiere sesión)
 router.post('/foro/hilo/crear', protegerRuta, foroController.crearHilo);
+// Votar (like / dislike) en hilos o comentarios
+router.post('/foro/votar', protegerRuta, foroController.votarForo);
 
 module.exports = router;

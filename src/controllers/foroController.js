@@ -110,24 +110,40 @@ const renderHilo = async (req, res) => {
 
 const responderHilo = async (req, res) => {
     const { id } = req.params;
+    const idHilo = Number.parseInt(id, 10);
     const contenido = typeof req.body.contenido === 'string' ? req.body.contenido.trim() : '';
     const usuarioId = req.session && (req.session.id_usuario || req.session.userId);
 
     if (!usuarioId) return res.redirect('/login');
-    if (!contenido) return res.status(400).send('El comentario no puede estar vacío');
+    if (!Number.isInteger(idHilo) || idHilo <= 0) {
+        return res.status(400).send('Identificador de hilo inválido.');
+    }
+    if (contenido.length < 3 || contenido.length > 2000) {
+        return res.status(400).send('La respuesta debe tener entre 3 y 2000 caracteres.');
+    }
 
     try {
-        await db.query(`INSERT INTO Comentario (id_hilo, id_usuario, contenido, fecha_publicacion, likes, dislikes) VALUES (?, ?, ?, NOW(), 0, 0)`, [id, usuarioId, contenido]);
+        const [hilos] = await db.query('SELECT id_usuario, titulo FROM Hilo WHERE id_hilo = ?', [idHilo]);
+        if (hilos.length === 0) {
+            return res.status(404).send('El hilo al que intentas responder no existe.');
+        }
+
+        await db.query(
+            `INSERT INTO Comentario (id_hilo, id_usuario, contenido, fecha_publicacion, likes, dislikes) VALUES (?, ?, ?, NOW(), 0, 0)`,
+            [idHilo, usuarioId, contenido]
+        );
         
-        const [hilos] = await db.query('SELECT id_usuario, titulo FROM Hilo WHERE id_hilo = ?', [id]);
-        if (hilos.length > 0 && Number(hilos[0].id_usuario) !== Number(usuarioId)) {
+        if (Number(hilos[0].id_usuario) !== Number(usuarioId)) {
             const mensaje = `Tienes una nueva respuesta en: "${hilos[0].titulo}"`;
-            const linkDestino = `/foro/hilo/${id}`;
-            const [resultado] = await db.query(`INSERT INTO notificacion (id_usuario_destino, tipo_notificacion, mensaje, link_destino) VALUES (?, 'respuesta_hilo', ?, ?)`, [hilos[0].id_usuario, mensaje, linkDestino]);
+            const linkDestino = `/foro/hilo/${idHilo}`;
+            const [resultado] = await db.query(
+                `INSERT INTO notificacion (id_usuario_destino, tipo_notificacion, mensaje, link_destino) VALUES (?, 'respuesta_hilo', ?, ?)`,
+                [hilos[0].id_usuario, mensaje, linkDestino]
+            );
             const io = req.app.get('io');
             if (io) io.to(`usuario_${hilos[0].id_usuario}`).emit('nueva_notificacion', { id: resultado.insertId, mensaje, link_destino: linkDestino });
         }
-        res.redirect(`/foro/hilo/${encodeURIComponent(id)}`);
+        res.redirect(`/foros/hilo/${encodeURIComponent(idHilo)}`);
     } catch (error) {
         console.error('Error al guardar comentario:', error);
         res.status(500).send('Error interno del servidor');
@@ -135,28 +151,99 @@ const responderHilo = async (req, res) => {
 };
 
 const crearHilo = async (req, res) => {
-    const { titulo, contenido, id_programa, id_universidad, id_carrera } = req.body;
+    const titulo = typeof req.body.titulo === 'string' ? req.body.titulo.trim() : '';
+    const contenido = typeof req.body.contenido === 'string' ? req.body.contenido.trim() : '';
+    const idPrograma = Number.parseInt(req.body.id_programa, 10);
+    const { id_universidad, id_carrera } = req.body;
     const usuarioId = req.session && (req.session.userId || req.session.id_usuario);
 
     if (!usuarioId) {
-        return res.redirect('/login');
+        return res.status(401).json({ success: false, message: 'Debes iniciar sesión para crear un hilo.' });
     }
 
-    if (!titulo || !contenido || !id_programa) {
-        return res.status(400).send('Faltan datos obligatorios para crear el hilo');
+    if (titulo.length < 5 || titulo.length > 150) {
+        return res.status(400).json({ success: false, message: 'El título debe tener entre 5 y 150 caracteres.' });
+    }
+    if (contenido.length < 10 || contenido.length > 3000) {
+        return res.status(400).json({ success: false, message: 'El contenido del hilo debe tener entre 10 y 3000 caracteres.' });
+    }
+    if (!Number.isInteger(idPrograma) || idPrograma <= 0) {
+        return res.status(400).json({ success: false, message: 'Debes seleccionar un programa válido.' });
     }
 
     try {
         await db.query(
             `INSERT INTO Hilo (titulo, contenido, id_usuario, id_programa, fecha_publicacion, likes, dislikes) 
              VALUES (?, ?, ?, ?, NOW(), 0, 0)`,
-            [titulo.trim(), contenido.trim(), usuarioId, id_programa]
+            [titulo, contenido, usuarioId, idPrograma]
         );
-        res.redirect(`/foros/${id_universidad}/${id_carrera}`);
+        res.json({ success: true, redirect: `/foros/${id_universidad}/${id_carrera}` });
     } catch (error) {
         console.error('❌ Error al crear el hilo:', error.message);
-        res.status(500).send('Error interno del servidor al crear el hilo');
+        res.status(500).json({ success: false, message: 'Error interno del servidor al crear el hilo.' });
     }
 };
 
-module.exports = { renderForoPrincipal, renderForoUniversidad, renderForoTemas, renderHilo, responderHilo, crearHilo };
+const votarForo = async (req, res) => {
+    const usuarioId = req.session && (req.session.id_usuario || req.session.userId);
+    if (!usuarioId) {
+        return res.status(401).json({ success: false, message: 'Debes iniciar sesión para votar.' });
+    }
+
+    const { tipo_objetivo, id_objetivo, tipo_voto } = req.body;
+    const idObj = Number.parseInt(id_objetivo, 10);
+
+    if (!['hilo', 'comentario'].includes(tipo_objetivo) || !['like', 'dislike'].includes(tipo_voto) || !Number.isInteger(idObj) || idObj <= 0) {
+        return res.status(400).json({ success: false, message: 'Datos de votación inválidos.' });
+    }
+
+    try {
+        // 1. Verificar si ya existe un voto de este usuario para este objetivo
+        const [existentes] = await db.query(
+            `SELECT id_voto, tipo_voto FROM Voto_Foro WHERE id_usuario = ? AND tipo_objetivo = ? AND id_objetivo = ?`,
+            [usuarioId, tipo_objetivo, idObj]
+        );
+
+        let votoActual = tipo_voto;
+
+        if (existentes.length === 0) {
+            await db.query(
+                `INSERT INTO Voto_Foro (id_usuario, tipo_objetivo, id_objetivo, tipo_voto) VALUES (?, ?, ?, ?)`,
+                [usuarioId, tipo_objetivo, idObj, tipo_voto]
+            );
+        } else if (existentes[0].tipo_voto === tipo_voto) {
+            // Si vuelve a pulsar el mismo botón, se quita el voto
+            await db.query(`DELETE FROM Voto_Foro WHERE id_voto = ?`, [existentes[0].id_voto]);
+            votoActual = null;
+        } else {
+            // Si cambia de like a dislike (o viceversa), se actualiza
+            await db.query(`UPDATE Voto_Foro SET tipo_voto = ? WHERE id_voto = ?`, [tipo_voto, existentes[0].id_voto]);
+        }
+
+        // 2. Recalcular totales exactos y sincronizar la tabla Hilo o Comentario
+        const [conteo] = await db.query(
+            `SELECT 
+                SUM(CASE WHEN tipo_voto = 'like' THEN 1 ELSE 0 END) AS likes,
+                SUM(CASE WHEN tipo_voto = 'dislike' THEN 1 ELSE 0 END) AS dislikes
+             FROM Voto_Foro
+             WHERE tipo_objetivo = ? AND id_objetivo = ?`,
+            [tipo_objetivo, idObj]
+        );
+
+        const likes = Number(conteo[0].likes) || 0;
+        const dislikes = Number(conteo[0].dislikes) || 0;
+
+        if (tipo_objetivo === 'hilo') {
+            await db.query(`UPDATE Hilo SET likes = ?, dislikes = ? WHERE id_hilo = ?`, [likes, dislikes, idObj]);
+        } else {
+            await db.query(`UPDATE Comentario SET likes = ?, dislikes = ? WHERE id_comentario = ?`, [likes, dislikes, idObj]);
+        }
+
+        res.json({ success: true, likes, dislikes, votoActual });
+    } catch (error) {
+        console.error('❌ Error al registrar voto:', error);
+        res.status(500).json({ success: false, message: 'Error interno al registrar el voto.' });
+    }
+};
+
+module.exports = { renderForoPrincipal, renderForoUniversidad, renderForoTemas, renderHilo, responderHilo, crearHilo, votarForo };

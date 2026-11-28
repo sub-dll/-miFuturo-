@@ -15,7 +15,10 @@
 
     <!-- Filtros -->
     <section class="card border-0 shadow-sm rounded-4 p-4 mb-4">
-        <h2 class="h5 fw-bold mb-3">Filtros</h2>
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-1">
+            <h2 class="h5 fw-bold mb-0">Comparador de Carreras</h2>
+            <span class="small text-muted">Compara dos carreras distintas o la misma carrera en dos universidades</span>
+        </div>
         
         <form method="GET" action="/comparador">
             <div class="row g-3">
@@ -23,7 +26,6 @@
                     <select name="c1" class="form-select rounded-3" style="background-color: #EAEEF5;" onchange="this.form.submit()">
                         <option value="">[ Selecciona la Primera Carrera ]</option>
                         <% listaSelects.forEach(function (opt) { %>
-                            <!-- Mantiene seleccionada la opción si el ID coincide con la URL -->
                             <option value="<%= opt.id_programa %>" <%= c1 == opt.id_programa ? 'selected' : '' %>>
                                 <%= opt.carrera_nombre %> - <%= opt.universidad_nombre %>
                             </option>
@@ -42,7 +44,6 @@
                 </div>
             </div>
         </form>
-
     </section>
 
     <!-- Tarjetas por universidad -->
@@ -56,7 +57,7 @@
                       <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0"/>
                     </svg>
                     <h3 class="h4 fw-bold text-secondary">¡Comienza tu comparación!</h3>
-                    <p class="text-muted mb-0">Selecciona las carreras que te interesan en los filtros de arriba para ver sus requisitos, mallas y estadísticas lado a lado.</p>
+                    <p class="text-muted mb-0">Selecciona las carreras que te interesan en los filtros de arriba para ver sus requisitos, salida laboral y estadísticas lado a lado.</p>
                 </div>
             </div>
         <% } else { %>
@@ -65,7 +66,7 @@
             <% programas.forEach(function (p) { %>
             <div class="col-md-6 d-flex flex-column gap-3">
 
-                <!-- Encabezado universidad -->
+                <!-- Encabezado universidad + carrera -->
                 <div class="card border-0 shadow-sm rounded-4 hover-card p-3 d-flex flex-row align-items-center gap-3">
                     <% if (p.universidad.logo_url) { %>
                         <img src="<%= p.universidad.logo_url %>" alt="Logo <%= p.universidad.nombre %>"
@@ -73,7 +74,10 @@
                     <% } else { %>
                         <div style="width:48px;height:48px;border-radius:50%;background:#EAEEF5;"></div>
                     <% } %>
-                    <span class="fw-semibold"><%= p.universidad.nombre %></span>
+                    <div>
+                        <div class="fw-bold text-dark"><%= p.carrera_nombre %></div>
+                        <div class="small text-muted"><%= p.universidad.nombre %></div>
+                    </div>
                 </div>
 
                 <!-- Requisitos -->
@@ -83,16 +87,43 @@
                         <div class="row row-cols-2 g-2 small">
                             <div class="col"><strong>NEM:</strong><br><%= p.requisitos.nem %>%</div>
                             <div class="col"><strong>Ranking:</strong><br><%= p.requisitos.ranking %>%</div>
-                            <div class="col"><strong>Matematica M1:</strong><br><%= p.requisitos.m1 %>%</div>
+                            <div class="col"><strong>Matemática M1:</strong><br><%= p.requisitos.m1 %>%</div>
                             <div class="col"><strong>Competencia lectora:</strong><br><%= p.requisitos.lectora %>%</div>
                             <div class="col"><strong>Historia o ciencias:</strong><br><%= p.requisitos.ciencias_historia %>%</div>
-                            <div class="col"><strong>Matematica M2:</strong><br><%= p.requisitos.m2 %>%</div>
+                            <div class="col"><strong>Matemática M2:</strong><br><%= p.requisitos.m2 %>%</div>
                             <div class="col-12"><strong>Puntaje de corte:</strong><br><%= p.requisitos.corte %> pts</div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Descripcion + estadisticas -->
+                <!-- Salida laboral (Empleabilidad y Sueldos) -->
+                <div class="card border-0 shadow-sm rounded-4 hover-card p-3">
+                    <p class="fw-bold text-center mb-3">Salida laboral:</p>
+                    <div class="row g-2 text-center small">
+                        <div class="col-4">
+                            <div class="p-2 rounded-3 h-100 d-flex flex-column justify-content-center" style="background-color: #8C9FBA1A;">
+                                <span class="text-muted">Empleabilidad 1er año</span>
+                                <strong class="fs-6 text-dark mt-1">
+                                    <%= p.salida_laboral.empleabilidad !== null ? p.salida_laboral.empleabilidad + '%' : 'Sin datos' %>
+                                </strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 rounded-3 h-100 d-flex flex-column justify-content-center" style="background-color: #8C9FBA1A;">
+                                <span class="text-muted">Sueldo 1er año</span>
+                                <strong class="fs-6 text-dark mt-1"><%= p.salida_laboral.sueldo_1 %></strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 rounded-3 h-100 d-flex flex-column justify-content-center" style="background-color: #8C9FBA1A;">
+                                <span class="text-muted">Sueldo 2do año</span>
+                                <strong class="fs-6 text-dark mt-1"><%= p.salida_laboral.sueldo_2 %></strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Descripción + estadísticas -->
                 <div class="row g-3">
                     <div class="col-8">
                         <div class="card border-0 shadow-sm rounded-4 hover-card p-3 h-100">

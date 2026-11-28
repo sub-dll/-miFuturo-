@@ -42,7 +42,7 @@ const iniciarSesion = async (req, res) => {
         const { email, password } = req.body;
 
         const [usuarios] = await db.query('SELECT * FROM Usuario WHERE email = ?', [email]);
-        
+
         if (usuarios.length === 0) {
             return res.status(401).json({ success: false, message: 'Correo o contraseña incorrectos.' });
         }
@@ -56,7 +56,7 @@ const iniciarSesion = async (req, res) => {
 
         // 3. Comparar la contraseña ingresada con la encriptada
         const contrasenaValida = await bcrypt.compare(password, usuario.password);
-        
+
         if (!contrasenaValida) {
             return res.status(401).json({ success: false, message: 'Correo o contraseña incorrectos.' });
         }
@@ -69,25 +69,18 @@ const iniciarSesion = async (req, res) => {
             nombre: usuario.nombres,
             email: usuario.email,
             telefono: usuario.telefono,
-            tipo_perfil: usuario.tipo_perfil, 
+            tipo_perfil: usuario.tipo_perfil,
             estado: usuario.estado
         };
-        
+
         console.log(`✅ Sesión iniciada para: ${usuario.nombres} (${usuario.email}) - Rol: ${usuario.tipo_perfil}`);
 
         // 5. FORZAR el guardado asíncrono de la sesión antes de redirigir
         req.session.save((err) => {
             if (err) {
-                console.error("Error al guardar la sesión:", err);
-                return res.status(500).send('Error interno del servidor al guardar sesión');
+                return res.status(500).json({ success: false, message: 'Error interno del servidor al guardar sesión' });
             }
-            
-            // Redirigir de forma segura según el rol
-            if (usuario.tipo_perfil === 'admin') {
-                res.redirect('/admin');
-            } else {
-                res.redirect('/foros'); 
-            }
+            res.json({ success: true, redirect: usuario.tipo_perfil === 'admin' ? '/admin' : '/foros' });
         });
 
     } catch (error) {

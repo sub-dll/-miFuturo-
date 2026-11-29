@@ -22,6 +22,9 @@ const sessionParser = session({
 });
 app.use(sessionParser);
 
+const { csrfMiddleware } = require('./middlewares/securityMiddleware');
+app.use(csrfMiddleware);
+
 // 3. Middleware Global: Expone los datos del usuario autenticado a todas las vistas EJS
 app.use((req, res, next) => {
     // Compatibilidad para leer tanto "user" como "usuario" según cómo se guarde en la sesión

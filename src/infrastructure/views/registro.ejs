@@ -1,31 +1,32 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Registro - miFuturo</title>
-  
+
   <!-- Bootstrap 5 CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-  
+
   <!-- SweetAlert2 (Para Pop-ups) -->
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <style>
-    .bg-custom-blue { 
-      background-color: #b8c8d9; 
+    .bg-custom-blue {
+      background-color: #b8c8d9;
     }
 
-    .btn-custom-blue { 
-      background-color: #8ba3c1; 
-      color: #ffffff; 
+    .btn-custom-blue {
+      background-color: #8ba3c1;
+      color: #ffffff;
     }
 
-    .btn-custom-blue:hover { 
-      background-color: #7a92af; 
-      color: #ffffff; 
+    .btn-custom-blue:hover {
+      background-color: #7a92af;
+      color: #ffffff;
     }
 
     .link-custom {
@@ -36,15 +37,18 @@
       text-decoration: underline;
     }
   </style>
+  <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
+  <script src="/js/csrf.js" defer></script>
 </head>
+
 <body class="bg-white min-vh-100 d-flex align-items-center justify-content-center p-3">
 
   <!-- Marco Exterior -->
   <div class="w-100 vh-100 d-flex align-items-center justify-content-center p-2 p-md-4">
-    
+
     <!-- Contenedor Azul-Grisáceo Principal -->
     <div class="bg-custom-blue w-100 h-100 rounded-5 d-flex align-items-center justify-content-center p-3">
-      
+
       <!-- Tarjeta Blanca Central -->
       <div class="card border-0 shadow-sm p-4 p-md-5 rounded-4 text-center" style="max-width: 450px; width: 100%;">
         <h1 class="h3 fw-semibold text-dark mb-1">Crear Cuenta</h1>
@@ -52,41 +56,58 @@
 
         <!-- Formulario interceptado por JS -->
         <form id="registroForm" action="/registro" method="POST">
+          -
           <!-- Campo Nombre Completo -->
           <div class="input-group mb-3">
-            <input type="text" name="nombres" class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6" placeholder="Nombre completo" required>
-            <span class="input-group-text bg-light border-0 rounded-end-3 text-muted"><i class="fa-regular fa-user"></i></span>
+            <input type="text" name="nombres"
+              class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6" placeholder="Nombre completo"
+              required>
+            <span class="input-group-text bg-light border-0 rounded-end-3 text-muted"><i
+                class="fa-regular fa-user"></i></span>
+          </div>
+
+          <!-- Campo Nombre de Usuario -->
+          <div class="input-group mb-3">
+            <input type="text" name="username"
+              class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6"
+              placeholder="Nombre de usuario (ej: diego_f)" minlength="3" maxlength="30" required>
+            <span class="input-group-text bg-light border-0 rounded-end-3 text-muted"><i
+                class="fa-solid fa-at"></i></span>
           </div>
 
           <!-- Campo Correo -->
           <div class="input-group mb-3">
-            <input type="email" name="email" class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6" placeholder="Correo electrónico" required>
-            <span class="input-group-text bg-light border-0 rounded-end-3 text-muted"><i class="fa-regular fa-envelope"></i></span>
+            <input type="email" name="email" class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6"
+              placeholder="Correo electrónico" required>
+            <span class="input-group-text bg-light border-0 rounded-end-3 text-muted"><i
+                class="fa-regular fa-envelope"></i></span>
           </div>
 
           <!-- Campo Teléfono -->
           <div class="input-group mb-3">
-            <input type="tel" name="telefono" class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6" placeholder="Número de teléfono">
-            <span class="input-group-text bg-light border-0 rounded-end-3 text-muted"><i class="fa-solid fa-mobile-screen-button"></i></span>
+            <input type="tel" name="telefono"
+              class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6"
+              placeholder="Número de teléfono">
+            <span class="input-group-text bg-light border-0 rounded-end-3 text-muted"><i
+                class="fa-solid fa-mobile-screen-button"></i></span>
           </div>
 
-         <!-- Campo Contraseña con botón Ver/Ocultar y validación -->
+          <!-- Campo Contraseña con botón Ver/Ocultar y validación -->
           <div class="input-group mb-1">
-            <input type="password" id="passwordInput" name="password" 
-                   class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6" 
-                   placeholder="Contraseña segura" 
-                   minlength="8" 
-                   pattern="(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&.]{8,}"
-                   title="Mínimo 8 caracteres, al menos una letra y un número" 
-                   required>
-            <button type="button" id="togglePasswordBtn" class="input-group-text bg-light border-0 rounded-end-3 text-muted" style="cursor: pointer;" tabindex="-1">
+            <input type="password" id="passwordInput" name="password"
+              class="form-control form-control-lg bg-light border-0 rounded-start-3 fs-6"
+              placeholder="Contraseña segura" minlength="8" pattern="(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&.]{8,}"
+              title="Mínimo 8 caracteres, al menos una letra y un número" required>
+            <button type="button" id="togglePasswordBtn"
+              class="input-group-text bg-light border-0 rounded-end-3 text-muted" style="cursor: pointer;"
+              tabindex="-1">
               <i class="fa-regular fa-eye" id="togglePasswordIcon"></i>
             </button>
           </div>
           <div class="text-start text-muted mb-3" style="font-size: 0.75rem;">
             * Mínimo 8 caracteres, incluyendo al menos una letra y un número.
           </div>
-          
+
           <!-- Aceptación de Términos -->
           <div class="form-check text-start small mb-4">
             <input class="form-check-input" type="checkbox" id="termsCheck" required>
@@ -96,7 +117,8 @@
           </div>
 
           <!-- Botón de Envío -->
-          <button type="submit" class="btn btn-custom-blue btn-lg w-100 rounded-3 fs-6 fw-medium d-flex align-items-center justify-content-center gap-2">
+          <button type="submit"
+            class="btn btn-custom-blue btn-lg w-100 rounded-3 fs-6 fw-medium d-flex align-items-center justify-content-center gap-2">
             Siguiente <i class="fa-solid fa-chevron-right small"></i>
           </button>
         </form>
@@ -125,7 +147,7 @@
     // Interceptar el envío del formulario con Fetch y SweetAlert2
     document.getElementById('registroForm').addEventListener('submit', async (e) => {
       e.preventDefault(); // Evitar la recarga de página
-      
+
       const formData = new FormData(e.target);
       const data = Object.fromEntries(formData.entries());
 
@@ -135,7 +157,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(data)
         });
-        
+
         const result = await response.json();
 
         if (result.success) {
@@ -160,6 +182,7 @@
       }
     });
   </script>
-  
+
 </body>
+
 </html>

@@ -121,8 +121,9 @@
                     <div class="mb-4">
                         <label class="fw-bold d-block">Cambio de contraseña</label>
                         <small class="text-light opacity-75 d-block mb-2">Restablece la contraseña si no te acuerdas de ella</small>
-                        <form action="/perfil/actualizar" method="POST" class="d-flex gap-2">
+                        <form action="/perfil/actualizar" method="POST" class="d-flex flex-wrap gap-2">
                             <input type="hidden" name="campo" value="password">
+                            <input type="password" name="password_actual" class="form-control bg-white text-dark w-auto" placeholder="Contraseña actual" required>
                             <input type="password" name="valor" class="form-control bg-white text-dark w-auto" placeholder="Nueva contraseña" required minlength="8">
                             <button type="submit" class="btn btn-outline-light btn-sm">Modificar</button>
                         </form>

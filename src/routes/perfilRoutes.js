@@ -22,10 +22,15 @@ router.get('/perfil/general', requiereSesion, perfilController.obtenerPerfilGene
 // Modificar correo, teléfono, nombre de usuario o contraseña
 router.post('/perfil/actualizar', requiereSesion, perfilController.actualizarPerfil);
 
+router.post('/perfil/cuenta/actualizar', requiereSesion, perfilController.actualizarCuentaModal);
+
 // Actualizar preferencia de idioma
 router.post('/perfil/preferencias/idioma', requiereSesion, perfilController.actualizarIdioma);
 
 router.get('/notificaciones', requiereSesion, notificacionesController.obtenerHistorial);
 router.post('/notificaciones/leer', requiereSesion, notificacionesController.marcarComoLeida);
+
+router.post('/perfil/verificar-password', requiereSesion, perfilController.verificarPasswordActual);
+router.post('/perfil/cambiar-password', requiereSesion, perfilController.cambiarPasswordModal);
 
 module.exports = router;

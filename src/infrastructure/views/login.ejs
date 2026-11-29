@@ -18,6 +18,8 @@
     .link-custom { color: #6a88ab; }
     .link-custom:hover { text-decoration: underline; }
   </style>
+  <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
+  <script src="/js/csrf.js" defer></script>
 </head>
 <body class="bg-white min-vh-100 d-flex align-items-center justify-content-center p-3">
 

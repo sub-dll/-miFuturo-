@@ -114,7 +114,19 @@ const actualizarPerfil = async (req, res) => {
 
         const campo = String(req.body.campo || '');
         let valor = String(req.body.valor ?? '');
-        if (campo !== 'password') valor = valor.trim();
+        if (campo === 'password') {
+            const { password_actual } = req.body;
+            const [rows] = await db.query('SELECT password FROM Usuario WHERE id_usuario = ?', [idUsuario]);
+
+            if (!password_actual || rows.length === 0) {
+                return renderPerfil(res, usuario, { error: 'Debes ingresar tu contraseña actual.', status: 400 });
+            }
+
+            const coincide = await bcrypt.compare(password_actual, rows[0].password);
+            if (!coincide) {
+                return renderPerfil(res, usuario, { error: 'La contraseña actual es incorrecta.', status: 400 });
+            }
+        }
         if (campo === 'email') valor = valor.toLowerCase();
 
         // 1. Validaciones
@@ -209,4 +221,176 @@ const actualizarIdioma = async (req, res) => {
     }
 };
 
-module.exports = { obtenerPerfil, actualizarPerfil, obtenerPerfilGeneral, actualizarIdioma };
+// ==========================================
+// POST /perfil/cuenta/actualizar (Modal Global)
+// ==========================================
+const actualizarCuentaModal = async (req, res) => {
+    const idUsuario = obtenerIdSesion(req);
+
+    try {
+        const email = String(req.body.email || '').trim().toLowerCase();
+        const telefono = String(req.body.telefono || '').trim();
+        const username = String(req.body.username || '').trim();
+        const biografia = String(req.body.biografia || '').trim();
+        const passwordActual = String(req.body.password_actual || '');
+        const nuevaPassword = String(req.body.password || '');
+
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return res.status(400).json({ success: false, message: 'El correo electrónico no tiene un formato válido.' });
+        }
+
+        if (username && !/^[\p{L}\p{N}_. -]{3,50}$/u.test(username)) {
+            return res.status(400).json({ success: false, message: 'El nombre de usuario debe tener entre 3 y 50 caracteres válidos.' });
+        }
+
+        // Comprobar duplicados de email o username
+        const [duplicados] = await db.query(
+            'SELECT email, username FROM Usuario WHERE (email = ? OR (username = ? AND ? <> "")) AND id_usuario <> ?',
+            [email, username, username, idUsuario]
+        );
+        if (duplicados.length > 0) {
+            const repetidoEmail = duplicados.some(u => u.email === email);
+            return res.status(409).json({
+                success: false,
+                message: repetidoEmail ? 'Ese correo ya está en uso.' : 'Ese nombre de usuario ya está en uso.'
+            });
+        }
+
+        let nuevoHash = null;
+
+        // Si el usuario quiere cambiar su contraseña, exigir y verificar la actual
+        if (nuevaPassword.length > 0) {
+            if (!passwordActual) {
+                return res.status(400).json({ success: false, message: 'Debes ingresar tu contraseña actual para poder cambiarla.' });
+            }
+
+            const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&.]{8,}$/;
+            if (!passwordRegex.test(nuevaPassword)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'La nueva contraseña debe tener al menos 8 caracteres, una letra y un número.'
+                });
+            }
+
+            const [rows] = await db.query('SELECT password FROM Usuario WHERE id_usuario = ?', [idUsuario]);
+            if (rows.length === 0) {
+                return res.status(404).json({ success: false, message: 'Usuario no encontrado.' });
+            }
+
+            const coincide = await bcrypt.compare(passwordActual, rows[0].password);
+            if (!coincide) {
+                return res.status(400).json({ success: false, message: 'La contraseña actual es incorrecta.' });
+            }
+
+            nuevoHash = await bcrypt.hash(nuevaPassword, 10);
+        }
+
+        if (nuevoHash) {
+            await db.query(
+                'UPDATE Usuario SET email = ?, telefono = ?, username = ?, biografia = ?, password = ? WHERE id_usuario = ?',
+                [email, telefono || null, username || null, biografia || null, nuevoHash, idUsuario]
+            );
+        } else {
+            await db.query(
+                'UPDATE Usuario SET email = ?, telefono = ?, username = ?, biografia = ? WHERE id_usuario = ?',
+                [email, telefono || null, username || null, biografia || null, idUsuario]
+            );
+        }
+
+        // Sincronizar sesión
+        if (req.session.user) {
+            req.session.user.email = email;
+            req.session.user.telefono = telefono || null;
+            req.session.user.username = username || null;
+            req.session.user.biografia = biografia || null;
+        }
+
+        req.session.save(() => {
+            res.json({ success: true, message: 'Datos de cuenta actualizados correctamente.' });
+        });
+    } catch (error) {
+        console.error('❌ Error al actualizar cuenta desde modal:', error.message);
+        res.status(500).json({ success: false, message: 'Error interno al actualizar la cuenta.' });
+    }
+};
+
+// ==========================================
+// POST /perfil/verificar-password (Paso 1)
+// ==========================================
+const verificarPasswordActual = async (req, res) => {
+    const idUsuario = obtenerIdSesion(req);
+    try {
+        const passwordActual = String(req.body.password_actual || '');
+        if (!passwordActual) {
+            return res.status(400).json({ success: false, message: 'Ingresa tu contraseña actual.' });
+        }
+
+        const [rows] = await db.query('SELECT password FROM Usuario WHERE id_usuario = ?', [idUsuario]);
+        if (rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Usuario no encontrado.' });
+        }
+
+        const coincide = await bcrypt.compare(passwordActual, rows[0].password);
+        if (!coincide) {
+            return res.status(400).json({ success: false, message: 'La contraseña actual es incorrecta.' });
+        }
+
+        return res.json({ success: true, message: 'Contraseña verificada. Ahora ingresa tu nueva contraseña.' });
+    } catch (error) {
+        console.error('❌ Error al verificar contraseña actual:', error.message);
+        return res.status(500).json({ success: false, message: 'Error interno al verificar la contraseña.' });
+    }
+};
+
+// ==========================================
+// POST /perfil/cambiar-password (Paso 2)
+// ==========================================
+const cambiarPasswordModal = async (req, res) => {
+    const idUsuario = obtenerIdSesion(req);
+    try {
+        const passwordActual = String(req.body.password_actual || '');
+        const nuevaPassword = String(req.body.nueva_password || '');
+        const confirmarPassword = String(req.body.confirmar_password || '');
+
+        const [rows] = await db.query('SELECT password FROM Usuario WHERE id_usuario = ?', [idUsuario]);
+        if (rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Usuario no encontrado.' });
+        }
+
+        // Revalidar la contraseña actual en servidor por seguridad
+        const coincide = await bcrypt.compare(passwordActual, rows[0].password);
+        if (!coincide) {
+            return res.status(400).json({ success: false, message: 'La contraseña actual es incorrecta.' });
+        }
+
+        const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!\%*#?&.]{8,}$/;
+        if (!passwordRegex.test(nuevaPassword)) {
+            return res.status(400).json({
+                success: false,
+                message: 'La nueva contraseña debe tener al menos 8 caracteres, una letra y un número.'
+            });
+        }
+
+        if (nuevaPassword !== confirmarPassword) {
+            return res.status(400).json({ success: false, message: 'Las contraseñas nuevas no coinciden.' });
+        }
+
+        const nuevoHash = await bcrypt.hash(nuevaPassword, 10);
+        await db.query('UPDATE Usuario SET password = ? WHERE id_usuario = ?', [nuevoHash, idUsuario]);
+
+        return res.json({ success: true, message: '¡Contraseña actualizada correctamente!' });
+    } catch (error) {
+        console.error('❌ Error al cambiar contraseña:', error.message);
+        return res.status(500).json({ success: false, message: 'Error interno al actualizar la contraseña.' });
+    }
+};
+
+module.exports = {
+    obtenerPerfil,
+    actualizarPerfil,
+    actualizarCuentaModal,
+    verificarPasswordActual,
+    cambiarPasswordModal,
+    obtenerPerfilGeneral,
+    actualizarIdioma
+};

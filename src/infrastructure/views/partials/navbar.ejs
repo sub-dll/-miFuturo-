@@ -1,5 +1,8 @@
 <nav class="navbar navbar-expand-lg bg-white shadow-sm px-4 py-3" style="position: relative; z-index: 1050;">
   <div class="container-fluid d-flex justify-content-between align-items-center">
+
+    <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
+    <script src="/js/csrf.js" defer></script>
     
     <!-- Lado Izquierdo: Foros y Mentores -->
     <div class="d-flex align-items-center gap-2">

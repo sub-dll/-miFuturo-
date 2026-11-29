@@ -44,8 +44,9 @@ const comparadorRoutes = require('./routes/comparadorRoutes');
 const perfilRoutes = require('./routes/perfilRoutes'); 
 const configuracionRoutes = require('./routes/configuracionroutes');
 const foroRoutes = require('./routes/foroRoutes');
+const mentorRoutes = require('./routes/mentorRoutes');
 
-// Registrar las rutas (AHORA SÍ, EL ADMIN VA DESPUÉS DE LA SESIÓN)
+// Registrar las rutas 
 app.use('/admin', require('./routes/admin')); 
 app.use('/', perfilRoutes);  
 app.use('/', vistasRoutes);
@@ -53,6 +54,7 @@ app.use('/', authRoutes);
 app.use('/configuracion', configuracionRoutes);
 app.use('/', foroRoutes); 
 app.use('/comparador', comparadorRoutes);
+app.use('/mentores', mentorRoutes);
 
 // 6. Conexión a Base de Datos y Encendido del Servidor
 require('./infrastructure/database/db.js');

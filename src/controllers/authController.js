@@ -2,98 +2,112 @@ const db = require('../infrastructure/database/db');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 
+const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
 const registrarUsuario = async (req, res) => {
     try {
-        // 1. Recibir los datos exactos del formulario
-        const { nombres, email, telefono, password } = req.body;
+        const { nombres, username, email, telefono, password } = req.body;
+        const usernameLimpio = (username || '').trim();
+        const emailLimpio = (email || '').trim().toLowerCase();
 
-        // 1.5 Validación de seguridad de la contraseña (Mínimo 8 caracteres, 1 letra y 1 número)
+        // Validar username
+        if (!/^[a-zA-Z0-9_.-]{3,30}$/.test(usernameLimpio)) {
+            return res.status(400).json({
+                success: false,
+                message: 'El nombre de usuario debe tener entre 3 y 30 caracteres (solo letras, números, puntos o guiones).'
+            });
+        }
+
+        // MIF-108: Validación de seguridad de contraseña
         const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&.]{8,}$/;
         if (!password || !passwordRegex.test(password)) {
-            return res.status(400).send('La contraseña debe tener al menos 8 caracteres, e incluir como mínimo una letra y un número.');
+            return res.status(400).json({
+                success: false,
+                message: 'La contraseña debe tener al menos 8 caracteres, e incluir como mínimo una letra y un número.'
+            });
         }
 
-        // 2. Verificar si el email ya existe en la base de datos
-        const [usuariosExistentes] = await db.query('SELECT * FROM Usuario WHERE email = ?', [email]);
+        const [usuariosExistentes] = await db.query(
+            'SELECT email, username FROM Usuario WHERE email = ? OR username = ?',
+            [emailLimpio, usernameLimpio]
+        );
         if (usuariosExistentes.length > 0) {
-            return res.status(400).send('El correo electrónico ya está registrado.');
+            const repetidoEmail = usuariosExistentes.some(u => u.email === emailLimpio);
+            return res.status(400).json({
+                success: false,
+                message: repetidoEmail ? 'El correo electrónico ya está registrado.' : 'Ese nombre de usuario ya está en uso.'
+            });
         }
 
-        // 3. Encriptar la contraseña (hash)
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
 
-        // 4. Guardar en tu tabla Usuario
-        const [resultado] = await db.query(
-            'INSERT INTO Usuario (nombres, email, telefono, password) VALUES (?, ?, ?, ?)',
-            [nombres, email, telefono, hashedPassword]
+        await db.query(
+            'INSERT INTO Usuario (nombres, username, email, telefono, password) VALUES (?, ?, ?, ?, ?)',
+            [(nombres || '').trim(), usernameLimpio, emailLimpio, telefono || null, hashedPassword]
         );
 
-        console.log('✅ Nuevo usuario registrado con ID:', resultado.insertId);
-
-        // 5. Redirigir a la vista de login tras el éxito
-        res.redirect('/login');
+        res.json({ success: true, redirect: '/login?mensaje=Cuenta creada exitosamente. Ahora puedes iniciar sesión.' });
 
     } catch (error) {
         console.error('❌ Error en el registro:', error.message);
-        res.status(500).send('Error interno del servidor al registrar');
+        res.status(500).json({ success: false, message: 'Error interno del servidor al registrar' });
     }
 };
 
-// ==========================================
-// INICIAR SESIÓN (CORREGIDO Y COMPLETADO)
-// ==========================================
 const iniciarSesion = async (req, res) => {
     try {
         const { email, password } = req.body;
-
-        // 1. Buscar si el usuario existe en la base de datos
         const [usuarios] = await db.query('SELECT * FROM Usuario WHERE email = ?', [email]);
-        
+
         if (usuarios.length === 0) {
-            return res.status(401).send('Correo o contraseña incorrectos.');
+            return res.status(401).json({ success: false, message: 'Correo o contraseña incorrectos.' });
         }
 
         const usuario = usuarios[0];
 
-        // 2. Comparar la contraseña ingresada con la encriptada
-        const contrasenaValida = await bcrypt.compare(password, usuario.password);
-        
-        if (!contrasenaValida) {
-            return res.status(401).send('Correo o contraseña incorrectos.');
+        if (usuario.estado === 'inhabilitado') {
+            return res.status(403).json({ success: false, message: 'Tu cuenta ha sido inhabilitada por un administrador.' });
         }
 
-        // 3. ¡CORRECCIÓN CLAVE! Guardar el objeto usuario en la sesión
+        const contrasenaValida = await bcrypt.compare(password, usuario.password);
+        if (!contrasenaValida) {
+            return res.status(401).json({ success: false, message: 'Correo o contraseña incorrectos.' });
+        }
+
         req.session.id_usuario = usuario.id_usuario;
         req.session.userId = usuario.id_usuario;
-        req.session.usuario = {
+        req.session.user = {
             id_usuario: usuario.id_usuario,
             nombre: usuario.nombres,
+            username: usuario.username,
             email: usuario.email,
-            telefono: usuario.telefono
+            telefono: usuario.telefono,
+            tipo_perfil: usuario.tipo_perfil,
+            estado: usuario.estado
         };
-        
-        console.log(`✅ Sesión iniciada para: ${usuario.nombres} (${usuario.email})`);
 
-        // 4. Redirigir a la página principal o a los foros
-        res.redirect('/foros'); 
+        console.log(`✅ Sesión iniciada para: ${usuario.nombres} (${usuario.email}) - Rol: ${usuario.tipo_perfil}`);
+
+        req.session.save((err) => {
+            if (err) {
+                return res.status(500).json({ success: false, message: 'Error interno del servidor al guardar sesión' });
+            }
+            res.json({ success: true, redirect: usuario.tipo_perfil === 'admin' ? '/admin' : '/foros' });
+        });
 
     } catch (error) {
-        console.error('❌ Error en el inicio de sesión:', error.message);
-        res.status(500).send('Error interno del servidor al iniciar sesión');
+        res.status(500).json({ success: false, message: 'Error interno del servidor al iniciar sesión' });
     }
 };
 
-// ==========================================
-// CERRAR SESIÓN (NUEVA FUNCIÓN)
-// ==========================================
 const cerrarSesion = (req, res) => {
     req.session.destroy((err) => {
         if (err) {
             console.error('❌ Error al cerrar sesión:', err);
             return res.status(500).send('Error al cerrar sesión');
         }
-        res.clearCookie('connect.sid'); // Limpiar la cookie de sesión
+        res.clearCookie('connect.sid');
         console.log('🚪 Sesión cerrada correctamente');
         res.redirect('/login');
     });
@@ -102,21 +116,19 @@ const cerrarSesion = (req, res) => {
 const solicitarRecuperacion = async (req, res) => {
     try {
         const { email } = req.body;
-        const [usuarios] = await db.query(
-            'SELECT id_usuario FROM Usuario WHERE email = ?',
-            [email]
-        );
+        const [usuarios] = await db.query('SELECT id_usuario FROM Usuario WHERE email = ?', [email]);
 
         if (usuarios.length > 0) {
-            const token = crypto.randomBytes(32).toString('hex');
+            const tokenPlano = crypto.randomBytes(32).toString('hex');
+            const tokenHasheado = hashToken(tokenPlano);
             const expireDate = new Date(Date.now() + 60 * 60 * 1000);
 
             await db.query(
                 'UPDATE Usuario SET reset_token = ?, reset_expires = ? WHERE id_usuario = ?',
-                [token, expireDate, usuarios[0].id_usuario]
+                [tokenHasheado, expireDate, usuarios[0].id_usuario]
             );
 
-            const resetLink = `${req.protocol}://${req.get('host')}/restablecer?token=${token}`;
+            const resetLink = `${req.protocol}://${req.get('host')}/restablecer?token=${tokenPlano}`;
             console.log('\n=============================================');
             console.log('SIMULACION DE CORREO DE RECUPERACION');
             console.log(`Para: ${email}`);
@@ -137,15 +149,13 @@ const solicitarRecuperacion = async (req, res) => {
 
 const mostrarRestablecimiento = async (req, res) => {
     const { token } = req.query;
-
-    if (!token) {
-        return res.redirect('/login');
-    }
+    if (!token) return res.redirect('/login');
 
     try {
+        const tokenHasheado = hashToken(token);
         const [usuarios] = await db.query(
             'SELECT id_usuario FROM Usuario WHERE reset_token = ? AND reset_expires > NOW()',
-            [token]
+            [tokenHasheado]
         );
 
         if (usuarios.length === 0) {
@@ -170,9 +180,10 @@ const restablecerPassword = async (req, res) => {
     const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&.]{8,}$/;
 
     try {
+        const tokenHasheado = hashToken(token || '');
         const [usuarios] = await db.query(
             'SELECT id_usuario FROM Usuario WHERE reset_token = ? AND reset_expires > NOW()',
-            [token]
+            [tokenHasheado]
         );
 
         if (usuarios.length === 0) {

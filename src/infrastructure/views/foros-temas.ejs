@@ -6,6 +6,7 @@
     <title>Foro - <%= tituloForo %></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/css/global.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
 <body class="bg-light">
 
@@ -41,7 +42,7 @@
 
                                         <p class="small text-muted mb-2 text-truncate"
                                         style="max-width: 400px;">
-                                            <%= hilo.contenido %>
+                                            <%= hilo.contenido || hilo.descripcion || '' %>
                                         </p>
 
                                         <div class="d-flex align-items-center gap-2 small text-muted">
@@ -86,7 +87,7 @@
                 </div>
 
                 <!-- Botón para cargar más hilos -->
-                <% if (hayMasHilos) { %>
+                <% if (typeof hayMasHilos !== 'undefined' && hayMasHilos) { %>
                     <div class="text-center mt-4" id="contenedorVerMas">
 
                         <button
@@ -122,20 +123,18 @@
                             <% }) %>
                         </select>
                     </div>
-            </div>
-
-            <!-- Sin hilos -->
-            <% if (hilos.length === 0) { %>
-
-                <div class="alert alert-warning mt-3">
-                    No hay hilos disponibles en este foro.
                 </div>
-            <% } %>
-                </div>
+
+                <!-- Sin hilos -->
+                <% if (hilos.length === 0) { %>
+                    <div class="alert alert-warning mt-3">
+                        No hay hilos disponibles en este foro.
+                    </div>
+                <% } %>
             </div>
         </div>
 
-        <!-- MODAL NUEVO HILO (Mantenemos tu lógica intacta) -->
+        <!-- MODAL NUEVO HILO -->
         <div class="modal fade" id="nuevoHiloModal" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 rounded-4 shadow">
@@ -143,7 +142,8 @@
                         <h5 class="modal-title fw-bold">Crear nuevo hilo</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                     </div>
-                    <form action="/foro/hilo/crear" method="POST">
+                    <form id="formNuevoHilo" action="/foro/hilo/crear" method="POST">
+                        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
                         <input type="hidden" name="id_universidad" value="<%= id_universidad %>">
                         <input type="hidden" name="id_carrera" value="<%= id_carrera %>">
                         <div class="modal-body">
@@ -157,12 +157,12 @@
                                 </select>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label fw-bold small text-muted">Título</label>
-                                <input type="text" class="form-control shadow-sm" name="titulo" maxlength="150" placeholder="Ej: ¿Qué tal es la malla académica?" required>
+                                <label class="form-label fw-bold small text-muted">Título (5 a 150 caracteres)</label>
+                                <input type="text" class="form-control shadow-sm" name="titulo" minlength="5" maxlength="150" placeholder="Ej: ¿Qué tal es la malla académica?" required>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label fw-bold small text-muted">Contenido</label>
-                                <textarea class="form-control shadow-sm" name="contenido" rows="5" maxlength="5000" placeholder="Escribe aquí tu pregunta o comentario..." required></textarea>
+                                <label class="form-label fw-bold small text-muted">Contenido (10 a 3000 caracteres)</label>
+                                <textarea class="form-control shadow-sm" name="contenido" rows="5" minlength="10" maxlength="3000" placeholder="Escribe aquí tu pregunta o comentario..." required></textarea>
                             </div>
                         </div>
                         <div class="modal-footer border-0 pt-0">
@@ -180,7 +180,71 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
-    
+    // Interceptar creación de hilo con Fetch y SweetAlert2
+    const formNuevoHilo = document.getElementById('formNuevoHilo');
+    if (formNuevoHilo) {
+        formNuevoHilo.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const formData = new FormData(formNuevoHilo);
+            const data = Object.fromEntries(formData.entries());
+
+            if ((data.titulo || '').trim().length < 5) {
+                return Swal.fire({
+                    icon: 'warning',
+                    title: 'Título muy corto',
+                    text: 'El título debe tener entre 5 y 150 caracteres.',
+                    confirmButtonColor: '#8C9FBA'
+                });
+            }
+
+            if ((data.contenido || '').trim().length < 10) {
+                return Swal.fire({
+                    icon: 'warning',
+                    title: 'Contenido muy corto',
+                    text: 'El contenido del hilo debe tener entre 10 y 3000 caracteres.',
+                    confirmButtonColor: '#8C9FBA'
+                });
+            }
+
+            try {
+                const res = await fetch('/foro/hilo/crear', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const contentType = res.headers.get('content-type') || '';
+                if (!contentType.includes('application/json') || res.status === 401) {
+                    return Swal.fire({
+                        icon: 'info',
+                        title: 'Inicia sesión',
+                        text: 'Debes iniciar sesión para crear un hilo.',
+                        confirmButtonColor: '#8C9FBA'
+                    });
+                }
+
+                const result = await res.json();
+                if (result.success) {
+                    window.location.href = result.redirect;
+                } else {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Revisa los datos',
+                        text: result.message,
+                        confirmButtonColor: '#8C9FBA'
+                    });
+                }
+            } catch (err) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error de conexión',
+                    text: 'No se pudo publicar el hilo. Intenta nuevamente.',
+                    confirmButtonColor: '#8C9FBA'
+                });
+            }
+        });
+    }
 
     // Carga de los otros 10 hilos
     const btnVerMas = document.getElementById('btnVerMas');
@@ -191,14 +255,12 @@
 
             const listaHilos = document.getElementById('listaHilos');
 
-            // Cantidad de hilos que ya hay cargados
             const paginaActual = parseInt(
                 new URLSearchParams(window.location.search).get('page')
             ) || 1;
 
             const siguientePagina = paginaActual + 1;
 
-            // Preparar parámetros de la solicitud
             const parametros = new URLSearchParams(window.location.search);
 
             parametros.set('ajax', '1');
@@ -210,7 +272,6 @@
                 `${window.location.pathname}?${parametros.toString()}`
             );
 
-            // Para evitar multiples solicitudes simultaneas
             btnVerMas.disabled = true;
             btnVerMas.textContent = 'Cargando...';
 
@@ -224,35 +285,27 @@
                 }
                 const datos = await respuesta.json();
 
-                // Agregar cada hilo a la lista
                 datos.hilos.forEach(hilo => {
-
-                    // Enlace principal de la tarjeta
                     const enlace = document.createElement('a');
                     enlace.href = `/foros/hilo/${encodeURIComponent(hilo.id_hilo)}`;
                     enlace.className =
                         'card border-0 shadow-sm rounded-4 text-decoration-none text-dark hover-card p-3';
 
-                    // Contenedor principal
                     const contenedor = document.createElement('div');
                     contenedor.className = 'd-flex justify-content-between';
 
-                    // Sección izquierda
                     const principal = document.createElement('div');
                     principal.className = 'pe-3';
 
-                    // Título
                     const titulo = document.createElement('h5');
                     titulo.className = 'fw-bold mb-2';
                     titulo.textContent = hilo.titulo || 'Sin título';
 
-                    // Descripción
                     const descripcion = document.createElement('p');
                     descripcion.className = 'small text-muted mb-2 text-truncate';
                     descripcion.style.maxWidth = '400px';
                     descripcion.textContent = hilo.descripcion || '';
 
-                    // Información del autor y fecha
                     const informacion = document.createElement('div');
                     informacion.className =
                         'd-flex align-items-center gap-2 small text-muted';
@@ -262,7 +315,6 @@
                     nombreUsuario.textContent = '@' + (hilo.username || 'Usuario');
                     autor.append('Publicado por: ', nombreUsuario);
 
-                    // Separador
                     const separador = document.createElement('span');
                     separador.textContent = '•';
 
@@ -275,12 +327,10 @@
                     informacion.append(autor, separador, fecha);
                     principal.append(titulo, descripcion, informacion);
 
-                    // Sección derecha
                     const secundaria = document.createElement('div');
                     secundaria.className =
                         'text-end text-muted small d-flex flex-column justify-content-center';
 
-                    // Likes
                     const likes = document.createElement('span');
                     likes.className = 'badge bg-light text-dark rounded-pill mb-1';
                     likes.textContent = `👍 ${hilo.likes || 0} likes`;
@@ -289,34 +339,32 @@
                     dislikes.className = 'badge bg-light text-dark rounded-pill mb-1';
                     dislikes.textContent = `👎 ${hilo.dislikes || 0} dislikes`;
 
-                    // Respuestas
                     const respuestas = document.createElement('span');
                     respuestas.className = 'badge bg-light text-dark rounded-pill';
                     respuestas.textContent = `💬 ${hilo.respuestas || 0} res`;
                     secundaria.append(likes, dislikes, respuestas);
 
-                    // Unir los elementos
                     contenedor.append(principal, secundaria);
                     enlace.appendChild(contenedor);
                     listaHilos.appendChild(enlace);
                 });
 
-                // Si no quedan más hilos quitar el botón
                 if (!datos.hayMasHilos || datos.hilos.length === 0) {
                     document.getElementById('contenedorVerMas').remove();
-
                 } else {
                     btnVerMas.disabled = false;
                     btnVerMas.textContent = 'Ver más';
-
                 }
             } catch (error) {
                 console.error('Error al cargar más hilos:', error);
-
                 btnVerMas.disabled = false;
                 btnVerMas.textContent = 'Ver más';
-
-                alert('No fue posible cargar más hilos. Inténtalo nuevamente.');
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error',
+                    text: 'No fue posible cargar más hilos. Inténtalo nuevamente.',
+                    confirmButtonColor: '#8C9FBA'
+                });
             }
         });
     }

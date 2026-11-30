@@ -127,6 +127,18 @@ CREATE TABLE `Comentario` (
   FOREIGN KEY (`parent_comentario_id`) REFERENCES `Comentario`(`id_comentario`)
 );
 
+CREATE TABLE `Voto_Foro` (
+  `id_voto` INT AUTO_INCREMENT PRIMARY KEY,
+  `id_usuario` INT NOT NULL,
+  `tipo_objetivo` ENUM('hilo', 'comentario') NOT NULL,
+  `id_objetivo` INT NOT NULL,
+  `tipo_voto` ENUM('like', 'dislike') NOT NULL,
+  UNIQUE KEY `uq_voto_foro_usuario_objetivo` (`id_usuario`, `tipo_objetivo`, `id_objetivo`),
+  KEY `idx_voto_foro_objetivo` (`tipo_objetivo`, `id_objetivo`),
+  CONSTRAINT `fk_voto_foro_usuario`
+    FOREIGN KEY (`id_usuario`) REFERENCES `Usuario`(`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- 4. tablas de nivel 4 (tablas de notificaciones y otras dependientes)
 CREATE TABLE notificacion (
   id_notificacion int(11) NOT NULL AUTO_INCREMENT,

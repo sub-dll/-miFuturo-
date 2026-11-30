@@ -10,7 +10,7 @@ const app = express();
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
-// 2. Configuración de express-session (DEBE ir antes de las rutas)
+// 2. Configuración de express-session (DEBE ir antes de TODAS las rutas)
 const sessionParser = session({
     secret: process.env.SESSION_SECRET || 'secreto_temporal_mifuturo',
     resave: false,
@@ -22,9 +22,14 @@ const sessionParser = session({
 });
 app.use(sessionParser);
 
+const { csrfMiddleware } = require('./middlewares/securityMiddleware');
+app.use(csrfMiddleware);
+
 // 3. Middleware Global: Expone los datos del usuario autenticado a todas las vistas EJS
 app.use((req, res, next) => {
-    res.locals.usuario = (req.session && req.session.usuario) ? req.session.usuario : null;
+    // Compatibilidad para leer tanto "user" como "usuario" según cómo se guarde en la sesión
+    res.locals.usuario = req.session ? (req.session.user || req.session.usuario) : null;
+    res.locals.user = res.locals.usuario; // Alias por si alguna vista usa 'user'
     next();
 });
 const { cargarNotificaciones } = require('./middlewares/notificaciones');
@@ -42,14 +47,17 @@ const comparadorRoutes = require('./routes/comparadorRoutes');
 const perfilRoutes = require('./routes/perfilRoutes'); 
 const configuracionRoutes = require('./routes/configuracionroutes');
 const foroRoutes = require('./routes/foroRoutes');
+const mentorRoutes = require('./routes/mentorRoutes');
 
-// Registrar las rutas
+// Registrar las rutas 
+app.use('/admin', require('./routes/admin')); 
 app.use('/', perfilRoutes);  
 app.use('/', vistasRoutes);
 app.use('/', authRoutes); 
 app.use('/configuracion', configuracionRoutes);
 app.use('/', foroRoutes); 
 app.use('/comparador', comparadorRoutes);
+app.use('/mentores', mentorRoutes);
 
 // 6. Conexión a Base de Datos y Encendido del Servidor
 require('./infrastructure/database/db.js');

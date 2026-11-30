@@ -2,7 +2,8 @@
 const db = require('../infrastructure/database/db');
 
 const LIMITE_TITULO = 150;
-const LIMITE_CONTENIDO = 5000;
+const LIMITE_CONTENIDO = 3000;
+const LIMITE_RESPUESTA = 2000;
 
 const obtenerEnteroPositivo = valor => {
     if (typeof valor !== 'number' && !(typeof valor === 'string' && /^\d+$/.test(valor))) {
@@ -151,25 +152,7 @@ const renderHilo = async (req, res) => {
     }
 };
 
-const votarHilo = async (req, res) => {
-    const idHilo = obtenerEnteroPositivo(req.params.id);
-    const idUsuario = obtenerEnteroPositivo(req.session && (req.session.userId || req.session.id_usuario));
-    const votoRaw = req.body && req.body.voto;
-    const votoSolicitado = votoRaw === 1 || votoRaw === '1' ? 1
-        : votoRaw === -1 || votoRaw === '-1' ? -1
-            : votoRaw === 0 || votoRaw === '0' ? 0
-                : NaN;
-
-    if (!idUsuario) {
-        return res.redirect('/login');
-    }
-    if (!idHilo) {
-        return res.status(400).send('Hilo inválido');
-    }
-    if (![1, -1, 0].includes(votoSolicitado)) {
-        return res.status(400).send('Voto inválido');
-    }
-
+const actualizarVotoHilo = async (idHilo, idUsuario, votoSolicitado) => {
     let conexion;
     let transaccionActiva = false;
 
@@ -179,13 +162,13 @@ const votarHilo = async (req, res) => {
         transaccionActiva = true;
 
         const [hilos] = await conexion.query(
-            'SELECT id_hilo, likes, dislikes FROM Hilo WHERE id_hilo = ? FOR UPDATE',
+            'SELECT id_hilo FROM Hilo WHERE id_hilo = ? FOR UPDATE',
             [idHilo]
         );
         if (hilos.length === 0) {
-            await conexion.rollback();
-            transaccionActiva = false;
-            return res.status(404).send('Hilo no encontrado');
+            const error = new Error('Hilo no encontrado');
+            error.status = 404;
+            throw error;
         }
 
         const [votos] = await conexion.query(
@@ -214,15 +197,18 @@ const votarHilo = async (req, res) => {
 
         const deltaLikes = Number(votoNuevo === 1) - Number(votoAnterior === 1);
         const deltaDislikes = Number(votoNuevo === -1) - Number(votoAnterior === -1);
-
         await conexion.query(
             'UPDATE Hilo SET likes = GREATEST(0, COALESCE(likes, 0) + ?), dislikes = GREATEST(0, COALESCE(dislikes, 0) + ?) WHERE id_hilo = ?',
             [deltaLikes, deltaDislikes, idHilo]
         );
+        const [[conteo]] = await conexion.query(
+            'SELECT likes, dislikes FROM Hilo WHERE id_hilo = ?',
+            [idHilo]
+        );
 
         await conexion.commit();
         transaccionActiva = false;
-        return res.redirect(303, `/foros/hilo/${idHilo}`);
+        return { ...conteo, votoUsuario: votoNuevo };
     } catch (error) {
         if (conexion && transaccionActiva) {
             try {
@@ -231,10 +217,32 @@ const votarHilo = async (req, res) => {
                 console.error('Error al revertir la votación:', rollbackError);
             }
         }
-        console.error('Error al registrar voto:', error);
-        return res.status(500).send('Error al registrar el voto');
+        throw error;
     } finally {
         if (conexion) conexion.release();
+    }
+};
+
+const votarHilo = async (req, res) => {
+    const idHilo = obtenerEnteroPositivo(req.params.id);
+    const idUsuario = obtenerEnteroPositivo(req.session && (req.session.userId || req.session.id_usuario));
+    const votoRaw = req.body && req.body.voto;
+    const votoSolicitado = votoRaw === 1 || votoRaw === '1' ? 1
+        : votoRaw === -1 || votoRaw === '-1' ? -1
+            : votoRaw === 0 || votoRaw === '0' ? 0
+                : NaN;
+
+    if (!idUsuario) return res.redirect('/login');
+    if (!idHilo) return res.status(400).send('Hilo inválido');
+    if (![1, -1, 0].includes(votoSolicitado)) return res.status(400).send('Voto inválido');
+
+    try {
+        await actualizarVotoHilo(idHilo, idUsuario, votoSolicitado);
+        return res.redirect(303, `/foros/hilo/${idHilo}`);
+    } catch (error) {
+        if (error.status === 404) return res.status(404).send(error.message);
+        console.error('Error al registrar voto:', error);
+        return res.status(500).send('Error al registrar el voto');
     }
 };
 
@@ -246,9 +254,8 @@ const responderHilo = async (req, res) => {
 
     if (!usuarioId) return res.redirect('/login');
     if (!idHilo) return res.status(400).send('El identificador del hilo no es válido.');
-    if (!contenido) return res.status(400).send('La respuesta no puede estar vacía ni contener solo espacios.');
-    if (cantidadCaracteres(contenido) > LIMITE_CONTENIDO) {
-        return res.status(400).send(`La respuesta no puede superar los ${LIMITE_CONTENIDO} caracteres.`);
+    if (cantidadCaracteres(contenido) < 3 || cantidadCaracteres(contenido) > LIMITE_RESPUESTA) {
+        return res.status(400).send(`La respuesta debe tener entre 3 y ${LIMITE_RESPUESTA} caracteres.`);
     }
 
     try {
@@ -257,14 +264,14 @@ const responderHilo = async (req, res) => {
 
         await db.query(`INSERT INTO Comentario (id_hilo, id_usuario, contenido, fecha_publicacion, likes, dislikes) VALUES (?, ?, ?, NOW(), 0, 0)`, [idHilo, usuarioId, contenido]);
         
-        if (hilos.length > 0 && Number(hilos[0].id_usuario) !== Number(usuarioId)) {
+        if (Number(hilos[0].id_usuario) !== Number(usuarioId)) {
             const mensaje = `Tienes una nueva respuesta en: "${hilos[0].titulo}"`;
             const linkDestino = `/foro/hilo/${idHilo}`;
             const [resultado] = await db.query(`INSERT INTO notificacion (id_usuario_destino, tipo_notificacion, mensaje, link_destino) VALUES (?, 'respuesta_hilo', ?, ?)`, [hilos[0].id_usuario, mensaje, linkDestino]);
             const io = req.app.get('io');
             if (io) io.to(`usuario_${hilos[0].id_usuario}`).emit('nueva_notificacion', { id: resultado.insertId, mensaje, link_destino: linkDestino });
         }
-        res.redirect(`/foros/hilo/${idHilo}`);
+        res.redirect(`/foros/hilo/${encodeURIComponent(idHilo)}`);
     } catch (error) {
         console.error('Error al guardar comentario:', error);
         res.status(500).send('Error interno del servidor');
@@ -273,31 +280,25 @@ const responderHilo = async (req, res) => {
 
 const crearHilo = async (req, res) => {
     const cuerpo = req.body && typeof req.body === 'object' ? req.body : {};
-    const { titulo: tituloRecibido, contenido: contenidoRecibido } = cuerpo;
+    const titulo = typeof cuerpo.titulo === 'string' ? cuerpo.titulo.trim() : '';
+    const contenido = typeof cuerpo.contenido === 'string' ? cuerpo.contenido.trim() : '';
     const idPrograma = obtenerEnteroPositivo(cuerpo.id_programa);
     const idUniversidad = obtenerEnteroPositivo(cuerpo.id_universidad);
     const idCarrera = obtenerEnteroPositivo(cuerpo.id_carrera);
     const usuarioId = obtenerEnteroPositivo(req.session && (req.session.userId || req.session.id_usuario));
 
     if (!usuarioId) {
-        return res.redirect('/login');
+        return res.status(401).json({ success: false, message: 'Debes iniciar sesión para crear un hilo.' });
     }
 
-    if (typeof tituloRecibido !== 'string' || typeof contenidoRecibido !== 'string') {
-        return res.status(400).send('El título y el contenido del hilo son obligatorios.');
+    if (cantidadCaracteres(titulo) < 5 || cantidadCaracteres(titulo) > LIMITE_TITULO) {
+        return res.status(400).json({ success: false, message: `El título debe tener entre 5 y ${LIMITE_TITULO} caracteres.` });
     }
-    const titulo = tituloRecibido.trim();
-    const contenido = contenidoRecibido.trim();
-    if (!titulo) return res.status(400).send('El título del hilo no puede estar vacío ni contener solo espacios.');
-    if (!contenido) return res.status(400).send('El contenido del hilo no puede estar vacío ni contener solo espacios.');
-    if (cantidadCaracteres(titulo) > LIMITE_TITULO) {
-        return res.status(400).send(`El título no puede superar los ${LIMITE_TITULO} caracteres.`);
-    }
-    if (cantidadCaracteres(contenido) > LIMITE_CONTENIDO) {
-        return res.status(400).send(`El contenido no puede superar los ${LIMITE_CONTENIDO} caracteres.`);
+    if (cantidadCaracteres(contenido) < 10 || cantidadCaracteres(contenido) > LIMITE_CONTENIDO) {
+        return res.status(400).json({ success: false, message: `El contenido del hilo debe tener entre 10 y ${LIMITE_CONTENIDO} caracteres.` });
     }
     if (!idPrograma || !idUniversidad || !idCarrera) {
-        return res.status(400).send('Selecciona un programa válido para publicar el hilo.');
+        return res.status(400).json({ success: false, message: 'Selecciona un programa válido para publicar el hilo.' });
     }
 
     try {
@@ -306,7 +307,7 @@ const crearHilo = async (req, res) => {
             [idPrograma, idUniversidad, idCarrera]
         );
         if (programas.length === 0) {
-            return res.status(400).send('El programa seleccionado no corresponde a esta universidad y carrera.');
+            return res.status(400).json({ success: false, message: 'El programa seleccionado no corresponde a esta universidad y carrera.' });
         }
 
         await db.query(
@@ -314,11 +315,110 @@ const crearHilo = async (req, res) => {
              VALUES (?, ?, ?, ?, NOW(), 0, 0)`,
             [titulo, contenido, usuarioId, idPrograma]
         );
-        res.redirect(`/foros/${idUniversidad}/${idCarrera}`);
+        res.json({ success: true, redirect: `/foros/${idUniversidad}/${idCarrera}` });
     } catch (error) {
         console.error('❌ Error al crear el hilo:', error.message);
-        res.status(500).send('Error interno del servidor al crear el hilo');
+        res.status(500).json({ success: false, message: 'Error interno del servidor al crear el hilo.' });
     }
 };
 
-module.exports = { renderForoPrincipal, renderForoUniversidad, renderForoTemas, renderHilo, responderHilo, crearHilo, votarHilo };
+const votarForo = async (req, res) => {
+    const usuarioId = obtenerEnteroPositivo(req.session && (req.session.id_usuario || req.session.userId));
+    const cuerpo = req.body && typeof req.body === 'object' ? req.body : {};
+    const idObj = obtenerEnteroPositivo(cuerpo.id_objetivo);
+    const tipoObjetivo = cuerpo.tipo_objetivo;
+    const tipoVoto = cuerpo.tipo_voto;
+
+    if (!usuarioId) return res.status(401).json({ success: false, message: 'Debes iniciar sesión para votar.' });
+    if (!['hilo', 'comentario'].includes(tipoObjetivo) || !['like', 'dislike'].includes(tipoVoto) || !idObj) {
+        return res.status(400).json({ success: false, message: 'Datos de votación inválidos.' });
+    }
+
+    try {
+        if (tipoObjetivo === 'hilo') {
+            const votoSolicitado = tipoVoto === 'like' ? 1 : -1;
+            const resultado = await actualizarVotoHilo(idObj, usuarioId, votoSolicitado);
+            return res.json({
+                success: true,
+                likes: resultado.likes,
+                dislikes: resultado.dislikes,
+                votoActual: resultado.votoUsuario === 0 ? null : tipoVoto
+            });
+        }
+
+        const conexion = await db.getConnection();
+        let transaccionActiva = false;
+        try {
+            await conexion.beginTransaction();
+            transaccionActiva = true;
+            const [comentarios] = await conexion.query(
+                'SELECT id_comentario FROM Comentario WHERE id_comentario = ? FOR UPDATE',
+                [idObj]
+            );
+            if (comentarios.length === 0) {
+                await conexion.rollback();
+                transaccionActiva = false;
+                return res.status(404).json({ success: false, message: 'Comentario no encontrado.' });
+            }
+
+            const [existentes] = await conexion.query(
+                `SELECT id_voto, tipo_voto FROM Voto_Foro
+                 WHERE id_usuario = ? AND tipo_objetivo = 'comentario' AND id_objetivo = ?`,
+                [usuarioId, idObj]
+            );
+            let votoActual = tipoVoto;
+            if (existentes.length === 0) {
+                await conexion.query(
+                    `INSERT INTO Voto_Foro (id_usuario, tipo_objetivo, id_objetivo, tipo_voto)
+                     VALUES (?, 'comentario', ?, ?)`,
+                    [usuarioId, idObj, tipoVoto]
+                );
+            } else if (existentes[0].tipo_voto === tipoVoto) {
+                await conexion.query('DELETE FROM Voto_Foro WHERE id_voto = ?', [existentes[0].id_voto]);
+                votoActual = null;
+            } else {
+                await conexion.query(
+                    'UPDATE Voto_Foro SET tipo_voto = ? WHERE id_voto = ?',
+                    [tipoVoto, existentes[0].id_voto]
+                );
+            }
+
+            const [conteos] = await conexion.query(
+                `SELECT
+                    SUM(CASE WHEN tipo_voto = 'like' THEN 1 ELSE 0 END) AS likes,
+                    SUM(CASE WHEN tipo_voto = 'dislike' THEN 1 ELSE 0 END) AS dislikes
+                 FROM Voto_Foro
+                 WHERE tipo_objetivo = 'comentario' AND id_objetivo = ?`,
+                [idObj]
+            );
+            const likes = Number(conteos[0].likes) || 0;
+            const dislikes = Number(conteos[0].dislikes) || 0;
+            await conexion.query(
+                'UPDATE Comentario SET likes = ?, dislikes = ? WHERE id_comentario = ?',
+                [likes, dislikes, idObj]
+            );
+            await conexion.commit();
+            transaccionActiva = false;
+            return res.json({ success: true, likes, dislikes, votoActual });
+        } catch (error) {
+            if (transaccionActiva) {
+                try {
+                    await conexion.rollback();
+                } catch (rollbackError) {
+                    console.error('Error al revertir la votación del comentario:', rollbackError);
+                }
+            }
+            throw error;
+        } finally {
+            conexion.release();
+        }
+    } catch (error) {
+        if (error.status === 404) {
+            return res.status(404).json({ success: false, message: error.message });
+        }
+        console.error('Error al registrar voto:', error);
+        res.status(500).json({ success: false, message: 'Error interno al registrar el voto.' });
+    }
+};
+
+module.exports = { renderForoPrincipal, renderForoUniversidad, renderForoTemas, renderHilo, responderHilo, crearHilo, votarHilo, votarForo };

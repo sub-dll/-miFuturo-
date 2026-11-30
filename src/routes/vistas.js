@@ -217,29 +217,6 @@ router.get('/foros', async (req, res) => {
     }
 });
 
-// Responder en un hilo (Rescatado de HEAD para no perder la funcionalidad)
-router.post(['/foro/hilo/:id/responder', '/foros/hilo/:id/responder'], async (req, res) => {
-    const { id } = req.params;
-    const contenido = typeof req.body.contenido === 'string' ? req.body.contenido.trim() : '';
-
-    if (!contenido) {
-        return res.status(400).send('El comentario no puede estar vacío');
-    }
-
-    try {
-        await db.query(
-            `INSERT INTO Comentario (id_hilo, contenido, fecha_publicacion, likes, dislikes)
-             VALUES (?, ?, NOW(), 0, 0)`,
-            [id, contenido]
-        );
-
-        res.redirect(`/foros/hilo/${encodeURIComponent(id)}`);
-    } catch (error) {
-        console.error('Error al guardar el comentario:', error.message);
-        return res.status(500).send('Error al guardar el comentario');
-    }
-});
-
 // Foro de una universidad
 router.get("/foros/:id_universidad", async (req, res) => {
     const { id_universidad } = req.params;
@@ -347,6 +324,16 @@ router.get("/foros/hilo/:id_hilo", async (req, res) => {
 
         const [comentarios] = await db.query(sqlComentarios, [id]);
 
+        const idUsuario = req.session && (req.session.userId || req.session.id_usuario);
+        let votoUsuario = 0;
+        if (idUsuario) {
+            const [votos] = await db.query(
+                'SELECT voto FROM Voto_Hilo WHERE id_hilo = ? AND id_usuario = ?',
+                [id, idUsuario]
+            );
+            if (votos.length > 0) votoUsuario = Number(votos[0].voto);
+        }
+
         // Organizar comentarios
         const comentariosPorId = new Map();
         comentarios.forEach(comentario => {
@@ -371,6 +358,7 @@ router.get("/foros/hilo/:id_hilo", async (req, res) => {
         res.render("foros-hilo", {
             hilo,
             respuestas,
+            votoUsuario,
             urlForo
         });
     } catch (error) {

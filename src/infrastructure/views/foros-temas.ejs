@@ -65,6 +65,10 @@
                                             👍 <%= hilo.likes || 0 %> likes
                                         </span>
 
+                                        <span class="badge bg-light text-dark rounded-pill mb-1">
+                                            👎 <%= hilo.dislikes || 0 %> dislikes
+                                        </span>
+
                                         <span class="badge bg-light text-dark rounded-pill">
                                             💬 <%= hilo.respuestas || 0 %> res
                                         </span>
@@ -154,11 +158,11 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label fw-bold small text-muted">Título</label>
-                                <input type="text" class="form-control shadow-sm" name="titulo" placeholder="Ej: ¿Qué tal es la malla académica?" required>
+                                <input type="text" class="form-control shadow-sm" name="titulo" maxlength="150" placeholder="Ej: ¿Qué tal es la malla académica?" required>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label fw-bold small text-muted">Contenido</label>
-                                <textarea class="form-control shadow-sm" name="contenido" rows="5" placeholder="Escribe aquí tu pregunta o comentario..." required></textarea>
+                                <textarea class="form-control shadow-sm" name="contenido" rows="5" maxlength="5000" placeholder="Escribe aquí tu pregunta o comentario..." required></textarea>
                             </div>
                         </div>
                         <div class="modal-footer border-0 pt-0">
@@ -281,11 +285,15 @@
                     likes.className = 'badge bg-light text-dark rounded-pill mb-1';
                     likes.textContent = `👍 ${hilo.likes || 0} likes`;
 
+                    const dislikes = document.createElement('span');
+                    dislikes.className = 'badge bg-light text-dark rounded-pill mb-1';
+                    dislikes.textContent = `👎 ${hilo.dislikes || 0} dislikes`;
+
                     // Respuestas
                     const respuestas = document.createElement('span');
                     respuestas.className = 'badge bg-light text-dark rounded-pill';
                     respuestas.textContent = `💬 ${hilo.respuestas || 0} res`;
-                    secundaria.append(likes, respuestas);
+                    secundaria.append(likes, dislikes, respuestas);
 
                     // Unir los elementos
                     contenedor.append(principal, secundaria);

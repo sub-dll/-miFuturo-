@@ -92,16 +92,32 @@
 
 
                             <!-- Acciones -->
-                            <div class="mt-3">
+                            <div class="d-flex align-items-center gap-2 mt-3">
+                                <form action="/foros/hilo/<%= hilo.id_hilo %>/votar" method="POST">
+                                    <input type="hidden" name="voto" value="1">
+                                    <button
+                                        type="submit"
+                                        class="btn btn-sm <%= votoUsuario === 1 ? 'btn-success' : 'btn-outline-success' %>"
+                                        aria-pressed="<%= votoUsuario === 1 %>"
+                                    >
+                                        👍 <%= hilo.likes || 0 %> Likes
+                                    </button>
+                                </form>
 
-                                <button class="btn btn-sm btn-outline-color-base">
-                                    👍 <%= hilo.likes || 0 %> Likes
-                                </button>
+                                <form action="/foros/hilo/<%= hilo.id_hilo %>/votar" method="POST">
+                                    <input type="hidden" name="voto" value="-1">
+                                    <button
+                                        type="submit"
+                                        class="btn btn-sm <%= votoUsuario === -1 ? 'btn-danger' : 'btn-outline-danger' %>"
+                                        aria-pressed="<%= votoUsuario === -1 %>"
+                                    >
+                                        👎 <%= hilo.dislikes || 0 %> Dislikes
+                                    </button>
+                                </form>
 
-                                <button class="btn btn-sm btn-outline-color-base">
-                                    💬 Comentar
-                                </button>
-
+                                <a href="#form-respuesta" class="btn btn-sm btn-outline-secondary">
+                                    Comentar
+                                </a>
                             </div>
                         </div>
                     </div>
@@ -259,7 +275,7 @@
                         Responder al hilo
                     </h5>
 
-                    <form action="/foros/hilo/<%= hilo.id_hilo %>/responder" method="POST">
+                    <form id="form-respuesta" action="/foros/hilo/<%= hilo.id_hilo %>/responder" method="POST">
 
                         <div class="mb-3">
 
@@ -267,6 +283,7 @@
                                 name="contenido"
                                 class="form-control"
                                 rows="4"
+                                maxlength="5000"
                                 placeholder="Escribe tu respuesta..."
                                 required
                             ></textarea>

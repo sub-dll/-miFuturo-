@@ -286,7 +286,7 @@
                 <h1 class="fs-2 mb-0">Preferencias</h1>
                 <p class="small text-white-50 mb-4">Elige como quieres ver [miFuturo] y establece sus preferencias</p>
 
-                <form action="/perfil/preferencias/actualizar" method="POST">
+                <form id="formPreferenciasTema">
 
                   <h5 class="fs-6 fw-bold mt-4 mb-2">Aparencia</h5>
                   <hr class="border-white opacity-25 mt-0 mb-4">
@@ -330,6 +330,7 @@
                   <div class="text-end mt-4">
                     <button type="submit" class="btn btn-pill-custom">[ Guardar preferencias ]</button>
                   </div>
+                  <div id="estadoPreferenciasTema" class="small text-end mt-2" role="status" aria-live="polite"></div>
 
                 </form>
               </div>

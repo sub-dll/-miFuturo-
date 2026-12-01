@@ -1,0 +1,13 @@
+<script>
+    (() => {
+        let tema = 'claro';
+        try {
+            tema = localStorage.getItem('mifuturo-tema') === 'oscuro' ? 'oscuro' : 'claro';
+        } catch (error) {
+            console.error('No se pudo leer la preferencia de tema.', error);
+        }
+        document.documentElement.dataset.theme = tema;
+    })();
+</script>
+<link href="/css/tema.css" rel="stylesheet">
+<script src="/js/tema.js" defer></script>

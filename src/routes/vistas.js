@@ -512,6 +512,16 @@ router.get("/foros/hilo/:id_hilo", async (req, res) => {
             [id]
         );
 
+        const idUsuario = req.session && (req.session.userId || req.session.id_usuario);
+        let votoUsuario = 0;
+        if (idUsuario) {
+            const [votos] = await db.query(
+                'SELECT voto FROM Voto_Hilo WHERE id_hilo = ? AND id_usuario = ?',
+                [id, idUsuario]
+            );
+            if (votos.length > 0) votoUsuario = Number(votos[0].voto);
+        }
+
         // Organizar comentarios
 
         const comentariosPorId = new Map();
@@ -554,6 +564,7 @@ router.get("/foros/hilo/:id_hilo", async (req, res) => {
 
             hilo,
             respuestas,
+            votoUsuario,
             urlForo
         });
 

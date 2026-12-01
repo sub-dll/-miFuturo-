@@ -101,6 +101,18 @@ CREATE TABLE `Hilo` (
   FOREIGN KEY (`id_programa`) REFERENCES `Programa_Universitario`(`id_programa`)
 );
 
+CREATE TABLE `Voto_Hilo` (
+  `id_hilo` INT NOT NULL,
+  `id_usuario` INT NOT NULL,
+  `voto` TINYINT NOT NULL,
+  `fecha_voto` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_usuario`, `id_hilo`),
+  CONSTRAINT `fk_voto_hilo`
+    FOREIGN KEY (`id_hilo`) REFERENCES `Hilo`(`id_hilo`) ON DELETE CASCADE,
+  CONSTRAINT `fk_voto_usuario`
+    FOREIGN KEY (`id_usuario`) REFERENCES `Usuario`(`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE `Comentario` (
   `id_comentario` INT AUTO_INCREMENT PRIMARY KEY,
   `id_hilo` INT,
@@ -114,6 +126,18 @@ CREATE TABLE `Comentario` (
   FOREIGN KEY (`id_usuario`) REFERENCES `Usuario`(`id_usuario`),
   FOREIGN KEY (`parent_comentario_id`) REFERENCES `Comentario`(`id_comentario`)
 );
+
+CREATE TABLE `Voto_Foro` (
+  `id_voto` INT AUTO_INCREMENT PRIMARY KEY,
+  `id_usuario` INT NOT NULL,
+  `tipo_objetivo` ENUM('hilo', 'comentario') NOT NULL,
+  `id_objetivo` INT NOT NULL,
+  `tipo_voto` ENUM('like', 'dislike') NOT NULL,
+  UNIQUE KEY `uq_voto_foro_usuario_objetivo` (`id_usuario`, `tipo_objetivo`, `id_objetivo`),
+  KEY `idx_voto_foro_objetivo` (`tipo_objetivo`, `id_objetivo`),
+  CONSTRAINT `fk_voto_foro_usuario`
+    FOREIGN KEY (`id_usuario`) REFERENCES `Usuario`(`id_usuario`) ON DELETE CASCADE
+) ENGINE=InnoDB;
 
 -- 4. tablas de nivel 4 (tablas de notificaciones y otras dependientes)
 CREATE TABLE notificacion (

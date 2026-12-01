@@ -181,6 +181,7 @@
                             <h5 class="card-title">Responder al hilo</h5>
 
                             <form id="respuestaForm" action="/foros/hilo/<%= hilo.id_hilo %>/responder" method="POST">
+                                <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
                                 <div class="mb-3">
                                     <textarea
                                         name="contenido"
@@ -221,7 +222,10 @@
                 try {
                     const res = await fetch('/foro/votar', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'x-csrf-token': document.querySelector('meta[name="csrf-token"]').content
+                        },
                         body: JSON.stringify({ tipo_objetivo, id_objetivo, tipo_voto })
                     });
 

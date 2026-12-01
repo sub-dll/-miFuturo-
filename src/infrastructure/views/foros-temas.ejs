@@ -66,6 +66,10 @@
                                             👍 <%= hilo.likes || 0 %> likes
                                         </span>
 
+                                        <span class="badge bg-light text-dark rounded-pill mb-1">
+                                            👎 <%= hilo.dislikes || 0 %> dislikes
+                                        </span>
+
                                         <span class="badge bg-light text-dark rounded-pill">
                                             💬 <%= hilo.respuestas || 0 %> res
                                         </span>
@@ -139,6 +143,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                     </div>
                     <form id="formNuevoHilo" action="/foro/hilo/crear" method="POST">
+                        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
                         <input type="hidden" name="id_universidad" value="<%= id_universidad %>">
                         <input type="hidden" name="id_carrera" value="<%= id_carrera %>">
                         <div class="modal-body">
@@ -330,10 +335,14 @@
                     likes.className = 'badge bg-light text-dark rounded-pill mb-1';
                     likes.textContent = `👍 ${hilo.likes || 0} likes`;
 
+                    const dislikes = document.createElement('span');
+                    dislikes.className = 'badge bg-light text-dark rounded-pill mb-1';
+                    dislikes.textContent = `👎 ${hilo.dislikes || 0} dislikes`;
+
                     const respuestas = document.createElement('span');
                     respuestas.className = 'badge bg-light text-dark rounded-pill';
                     respuestas.textContent = `💬 ${hilo.respuestas || 0} res`;
-                    secundaria.append(likes, respuestas);
+                    secundaria.append(likes, dislikes, respuestas);
 
                     contenedor.append(principal, secundaria);
                     enlace.appendChild(contenedor);
